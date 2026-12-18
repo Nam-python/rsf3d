@@ -17,6 +17,7 @@ int main(void)
     camera.up = (Vector3){0.0f, 1.0f, 0.0f};
 
     Shader shader = RF_InitShader();
+
     Color ambient = DARKGRAY;
 
     RF_Light lights[MAX_LIGHT_ARRAY]; float j = 1.2f; float h = 0.75f, intensity = 0.75f;
