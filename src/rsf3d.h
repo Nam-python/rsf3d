@@ -40,7 +40,8 @@
     #include <stdbool.h>
 #endif
 
-#include <stdlib.h> // for NULL, memset
+#include <stdlib.h> // for NULL
+#include <string.h> // for memset
 
 #define MAX_LIGHTS 16
 #define RF_MAX_LIGHTS MAX_LIGHTS
