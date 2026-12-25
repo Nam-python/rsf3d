@@ -2,7 +2,7 @@
 
 ## Information:
 - This library is a lightweight, easy-to-use 3d shader helper for raylib.
-- Latest version: 0.6.0.
+- Latest version: 0.7.0.
 
 ## Features:
 - 2 shading models: Blinn-Phong and Gouraud.
@@ -10,6 +10,7 @@
 - 3 types of fogs: linear, exponential and exponential squared fog.
 - Can set the shininess.
 - Can set the gamma correction.
+- Can set the discard alpha value.
 - Skybox.
 
 ## Requirements:

@@ -40,7 +40,7 @@
     #include <stdbool.h>
 #endif
 
-#include <stdlib.h> // for NULL
+#include <stdlib.h> // for NULL, memset
 
 #define MAX_LIGHTS 16
 #define RF_MAX_LIGHTS MAX_LIGHTS
@@ -99,7 +99,7 @@ typedef struct RF_Skybox
 
 } RF_Skybox;
 
-Shader RF_InitShader(void); // Initialize RSF3D shader. NOTE: Must be called after InitWindow() and do not call twice. Default shading model is Blinn-Phong, shininess is 32.0f and gamma correction is 1.0f.
+Shader RF_InitShader(void); // Initialize RSF3D shader. NOTE: Must be called after InitWindow() and do not call twice. Default shading model is Blinn-Phong, shininess is 32.0f, gamma correction is 1.0f, discard alpha value is 0.5f;
 void RF_UpdateShader(Shader shader, Camera3D camera); // Update RSF3D shader, must be called every frame before drawing 3D objects
 void RF_UnloadShader(Shader shader); // Unload RSF3D shader. NOTE: shader must be the same as the one returned by RF_InitShader()
 
@@ -129,6 +129,9 @@ void RF_DrawSkybox(RF_Skybox skybox, Camera3D camera); // Draw skybox, must be c
 
 // FOG
 void RF_SetFog(Shader shader, float start, float end, float density, Color color, enum RF_FogMode mode, bool enabled); // Set fog parameters
+
+// OTHER FUNCTIONS
+void RF_SetDiscardAlpha(Shader shader, float value); // Set discard alpha value
 
 static int rfLightCount = 0;
 static struct
@@ -166,6 +169,8 @@ static struct
         int viewLoc;
 
         int shadingModelLoc;
+
+        int discardLoc;
 
     } lights;
     
@@ -367,6 +372,8 @@ Shader RF_InitShader(void)
         "uniform float fogDensity;\n"
         "uniform int fogEnabled;\n"
 
+        "uniform float discardAlpha;"
+
         "vec3 CalculateLighting(vec3 position, vec3 normal)\n"
         "{\n"
         "    vec3 viewDir = normalize(viewPos - position);\n"
@@ -437,7 +444,7 @@ Shader RF_InitShader(void)
         "    vec4 texColor = texture(texture0, fragTexCoord) * colDiffuse;\n"
         "    texColor *= fragVertexColor;\n"
 
-        "    if (texColor.a < 0.5) discard;\n"
+        "    if (texColor.a <= discardAlpha) discard;\n"
 
         "    vec3 lighting;\n"
 
@@ -536,6 +543,9 @@ Shader RF_InitShader(void)
     // GAMMA CORRECTION
     RSF3D_State.lights.gammaLoc = GetShaderLocation(shader, "gamma");
 
+    // DISCARD ALPHA
+    RSF3D_State.lights.discardLoc = GetShaderLocation(shader, "discardAlpha");
+
     RSF3D_State.lights.positions = (Vector3*)MemAlloc(sizeof(Vector3) * RF_MAX_LIGHTS);
     RSF3D_State.lights.targets = (Vector3*)MemAlloc(sizeof(Vector3) * RF_MAX_LIGHTS);
 
@@ -554,16 +564,36 @@ Shader RF_InitShader(void)
     RSF3D_State.lights.mode = (int*)MemAlloc(sizeof(int) * RF_MAX_LIGHTS);
     RSF3D_State.lights.enabled = (int*)MemAlloc(sizeof(int) * RF_MAX_LIGHTS);
 
+    memset(RSF3D_State.lights.positions, 0, sizeof(Vector3) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.targets, 0, sizeof(Vector3) * RF_MAX_LIGHTS);
+
+    memset(RSF3D_State.lights.ambientColors, 0, sizeof(Vector3) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.diffuseColors, 0, sizeof(Vector3) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.specularColors, 0, sizeof(Vector3) * RF_MAX_LIGHTS);
+
+    memset(RSF3D_State.lights.intensity, 0, sizeof(float) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.constant, 0, sizeof(float) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.linear, 0, sizeof(float) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.quadratic, 0, sizeof(float) * RF_MAX_LIGHTS);
+
+    memset(RSF3D_State.lights.cutOff, 0, sizeof(float) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.outerCutOff, 0, sizeof(float) * RF_MAX_LIGHTS);
+
+    memset(RSF3D_State.lights.mode, 0, sizeof(int) * RF_MAX_LIGHTS);
+    memset(RSF3D_State.lights.enabled, 0, sizeof(int) * RF_MAX_LIGHTS);
+
     RSF3D_State.fog.startLoc = GetShaderLocation(shader, "fogStart");
     RSF3D_State.fog.endLoc = GetShaderLocation(shader, "fogEnd");
     RSF3D_State.fog.densityLoc = GetShaderLocation(shader, "fogDensity");
     RSF3D_State.fog.colorLoc = GetShaderLocation(shader, "fogColor");
     RSF3D_State.fog.modeLoc = GetShaderLocation(shader, "fogMode");
     RSF3D_State.fog.enabledFogLoc = GetShaderLocation(shader, "fogEnabled");
+    
 
     RF_SetFog(shader, 0.0f, 100.0f, 0.5f, BLANK, RF_FOG_LINEAR, false); // Default fog is linear fog, with start = 0.0f, end = 100.0f, density = 0.5f, and color = BLANK (transparent)
     RF_SetShininess(shader, 32.0f); // Default shininess is 32.0f
     RF_SetGammaCorrection(shader, 1.0f); // Default gamma correction is 1.0f
+    RF_SetDiscardAlpha(shader, 0.5f); // Default discard alpha value is 0.5f
 
     TraceLog(LOG_INFO, "RSF3D: Initialized RSF3D shader");
 
@@ -818,6 +848,11 @@ void RF_SetFog(Shader shader, float start, float end, float density, Color color
     SetShaderValue(shader, RSF3D_State.fog.colorLoc, &fog, SHADER_UNIFORM_VEC4);
     SetShaderValue(shader, RSF3D_State.fog.modeLoc, &RSF3D_State.fog.mode, SHADER_UNIFORM_INT);
     SetShaderValue(shader, RSF3D_State.fog.enabledFogLoc, &RSF3D_State.fog.enabled, SHADER_UNIFORM_INT);
+}
+
+void RF_SetDiscardAlpha(Shader shader, float value)
+{
+    SetShaderValue(shader, RSF3D_State.lights.discardLoc, &value, SHADER_UNIFORM_FLOAT);
 }
 
 #if defined(__cplusplus)
